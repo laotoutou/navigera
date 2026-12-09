@@ -28,22 +28,25 @@ jobs:
           grep -m1 'model name' /proc/cpuinfo
       - name: Fixtures
         run: python3 bench/ladder/gen_fixtures.py
-      - name: Probe
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: Install Vibium and its Firefox
+        working-directory: bench/ladder
+        run: |
+          npm install --no-audit --no-fund --legacy-peer-deps vibium@latest
+          npx vibium install --engine firefox
+          vibium_ff=$(npx vibium --engine firefox paths --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"].get("firefox", ""))')
+          echo "VIBIUM_FIREFOX=$vibium_ff" >> "$GITHUB_ENV"
+          "$vibium_ff" --version
+          npm ls vibium
+      - name: Rest probe
         run: |
           (cd bench/ladder/fixtures && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &)
           sleep 1
-          python3 bench/probe/snapphase.py target/release/navigera http://127.0.0.1:8765 1 page_a | tee snapphase.jsonl
-      - name: State probe
-        run: python3 bench/probe/snapstate.py target/release/navigera http://127.0.0.1:8765 4 | tee snapstate.jsonl
-      - name: Flow probe
-        env:
-          LADDER_BASE: http://127.0.0.1:8765
-          NAVIGERA: ${{ github.workspace }}/target/release/navigera
-        run: python3 bench/probe/snapfirstflow.py 1 | tee snapfirstflow.jsonl
+          python3 bench/probe/snaprest.py target/release/navigera http://127.0.0.1:8765 4 | tee snaprest.jsonl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: snapphase
           path: |
-            snapphase.jsonl
-            snapfirstflow.jsonl
-            snapstate.jsonl
+            snaprest.jsonl
