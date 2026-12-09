@@ -42,6 +42,10 @@ on:
         description: "browser memory runs: how often every browser process's PSS is read together, ms (multiple of 50)"
         required: false
         default: '50'
+      aa_swap:
+        description: "A/A probe: after both builds, swap the NAVIGERA and NAVIGERA_BASELINE paths ('true')"
+        required: false
+        default: ''
       baseline_ref:
         description: "A/B: also run navigera built from this ref (branch, tag or FULL commit SHA) as nv-baseline; same machine, same run"
         required: false
@@ -239,6 +243,14 @@ jobs:
           # the commit too.
           echo "NAVIGERA_BASELINE_COMMIT=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
           echo "baseline: $(git rev-parse --short HEAD)"
+
+      - name: Swap the two arms' binaries (A/A probe)
+        if: inputs.aa_swap == 'true' && inputs.baseline_ref != ''
+        run: |
+          cmp "$NAVIGERA" "$NAVIGERA_BASELINE" && echo "::notice title=aa_swap::the two builds are byte-identical" || echo "::notice title=aa_swap::the two builds DIFFER"
+          echo "NAVIGERA=$NAVIGERA_BASELINE" >> "$GITHUB_ENV"
+          echo "NAVIGERA_BASELINE=$NAVIGERA" >> "$GITHUB_ENV"
+          echo "::notice title=aa_swap::navigera arm runs $NAVIGERA_BASELINE, baseline arm runs $NAVIGERA"
 
       # Each compiled contender: the binary is deleted first (the Cargo cache
       # restores contenders/*/target), then built, and the build's exit
