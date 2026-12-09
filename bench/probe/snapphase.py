@@ -13,6 +13,7 @@ full walk's (the ones meant to give the same answer must).
   no_box      no getBoundingClientRect (zeros)
   no_attrs    no attribute loop
   attr_names  attributes by getAttributeNames + getAttribute (same answer)
+  attr_guard  attr_names with the guards that make it exact
   no_intern   strings not interned (every str() is 0)
   no_ids      no node ids (every id 0)
   stringify   JSON.stringify of the full walk's answer (timed alone)
@@ -44,6 +45,11 @@ VARIANTS = {
     "no_box": sub(src, "const r = n.getBoundingClientRect();", "const r = { left: 0, top: 0, width: 0, height: 0 };"),
     "no_attrs": sub(src, ATTRS, ""),
     "attr_names": sub(src, ATTRS, "const an = n.getAttributeNames();\n                for (let k = 0; k < an.length; k++) { const nm = an[k]; attrs.push(str(nm), str(n.getAttribute(nm))); }"),
+    # attr_names made exact: an element whose names are not all lowercase
+    # (getAttribute lowercases on HTML elements) or not unique (setAttributeNS
+    # can give two attributes one qualified name), or has more than 16, reads
+    # them as Attr nodes as before.
+    "attr_guard": sub(src, ATTRS, "const an = n.getAttributeNames(), na = an.length;\n                let fast = na <= 16;\n                for (let k = 0; fast && k < na; k++) { const nm = an[k]; if (/[A-Z]/.test(nm)) fast = false; else for (let b = 0; b < k; b++) if (an[b] === nm) { fast = false; break; } }\n                if (fast) for (let k = 0; k < na; k++) { const nm = an[k]; attrs.push(str(nm), str(n.getAttribute(nm))); }\n                else { const at = n.attributes; for (let k = 0; k < at.length; k++) { const a = at[k]; attrs.push(str(a.name), str(a.value)); } }"),
     "no_intern": sub(src, "s = String(s);\n        let i = index.get(s);\n        if (i === undefined) { i = strings.length; strings.push(s); index.set(s, i); }\n        return i;", "return 0;"),
     "no_ids": sub(src, "N.backendNodeId.push(idOf(n));", "N.backendNodeId.push(0);"),
 }
