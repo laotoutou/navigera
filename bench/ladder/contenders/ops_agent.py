@@ -1631,7 +1631,9 @@ def main() -> int:
     error: str | None = None
     try:
         tool.start()
-        for op in OPS:
+        # experiment-66: NV_EXP_OPS limits the ops run (bench order kept).
+        only = os.environ.get("NV_EXP_OPS")
+        for op in [o for o in OPS if not only or o in only.split(",")]:
             results[op] = tool.run_op(op, args.reps, args.rest_seed, args.rep_offset)
             if tool.lost_page:
                 raise RuntimeError(tool.lost_page)
