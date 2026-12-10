@@ -1016,6 +1016,9 @@ impl Bidi {
             return Ok(());
         }
         self.send("script.addPreloadScript", json!({ "functionDeclaration": LISTEN }), timeout)?;
+        if let Some(decl) = super::snap_preload_decl() {
+            self.send("script.addPreloadScript", json!({ "functionDeclaration": decl }), timeout)?;
+        }
         let tree = self.send("browsingContext.getTree", json!({ "maxDepth": 0 }), timeout)?;
         self.context = tree["contexts"]
             .as_array()

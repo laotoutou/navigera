@@ -40,13 +40,13 @@ jobs:
           echo "VIBIUM_FIREFOX=$vibium_ff" >> "$GITHUB_ENV"
           "$vibium_ff" --version
           npm ls vibium
-      - name: Document probe
+      - name: Preload probe
         run: |
           (cd bench/ladder/fixtures && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &)
           sleep 1
-          python3 bench/probe/snapdoc.py target/release/navigera http://127.0.0.1:8765 4 | tee snapdoc.jsonl
+          python3 bench/probe/snappre.py target/release/navigera http://127.0.0.1:8765 6 | tee snappre.jsonl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: snapphase
           path: |
-            snapdoc.jsonl
+            snappre.jsonl

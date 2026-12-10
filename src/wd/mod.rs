@@ -59,12 +59,37 @@ const SNAPSHOT_MAX_NODES: u64 = 400_000;
 /// kept one (3,040 nodes; Chrome 10.5 and 7.2). The key carries a hash of
 /// the text, so a navigera with other text keeps its own. Only for text
 /// that is the same on every call, or the page would keep one per call.
-fn kept(function: &str) -> String {
+fn kept_key(function: &str) -> String {
     // FNV-1a: a name, not a guard (the page can reach the property anyway,
     // as it can every built-in a read uses).
     let hash = function.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+    format!("navigera.kept.{hash:016x}")
+}
+
+/// Probe (experiment-66): `NAVIGERA_SNAP_PRELOAD` 1 = the snapshot reader
+/// defined by a preload script's own function, 2 = by an indirect eval in
+/// the preload (a global script); 0/unset = as released.
+pub fn snap_preload_mode() -> u8 {
+    std::env::var("NAVIGERA_SNAP_PRELOAD").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
+pub fn snap_preload_decl() -> Option<String> {
+    let key = kept_key(SNAPSHOT);
+    let define = format!("Object.defineProperty(window, Symbol.for('{key}'), {{ value: ({SNAPSHOT}) }})");
+    match snap_preload_mode() {
+        1 => Some(format!("() => {{ try {{ {define}; }} catch (_) {{}} }}")),
+        2 => Some(format!(
+            "() => {{ try {{ (0, eval)({}); }} catch (_) {{}} }}",
+            serde_json::to_string(&define).unwrap_or_default()
+        )),
+        _ => None,
+    }
+}
+
+fn kept(function: &str) -> String {
+    let key = kept_key(function);
     format!(
-        "(...a) => {{ const k = Symbol.for('navigera.kept.{hash:016x}'); let f = window[k]; \
+        "(...a) => {{ const k = Symbol.for('{key}'); let f = window[k]; \
          if (typeof f !== 'function') {{ f = ({function}); \
            try {{ Object.defineProperty(window, k, {{ value: f }}); }} catch (_) {{}} }} \
          return f(...a); }}"
@@ -1072,7 +1097,22 @@ impl Driver {
         // snapshot is named again below.
         static KEPT_SNAPSHOT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
         let snapshot = KEPT_SNAPSHOT.get_or_init(|| kept(SNAPSHOT));
-        let answer = self.wire.call(snapshot, &json!([SNAPSHOT_MAX_NODES]).to_string(), self.timeout)?;
+        let args = json!([SNAPSHOT_MAX_NODES]).to_string();
+        let answer = if snap_preload_mode() > 0 {
+            let short = format!(
+                "(...a) => {{ const f = window[Symbol.for('{}')]; if (typeof f !== 'function') throw new Error('nv-nopreload'); return f(...a); }}",
+                kept_key(SNAPSHOT)
+            );
+            let a = self.wire.call(&short, &args, self.timeout)?;
+            if a.contains("nv-nopreload") {
+                crate::timing::record("ax_wd_nopreload", started);
+                self.wire.call(snapshot, &args, self.timeout)?
+            } else {
+                a
+            }
+        } else {
+            self.wire.call(snapshot, &args, self.timeout)?
+        };
         crate::timing::record("ax_wd_page", started);
         let text = ok_text(&answer).context("ax")?;
         // The page's own script made this: checked before it is indexed.
